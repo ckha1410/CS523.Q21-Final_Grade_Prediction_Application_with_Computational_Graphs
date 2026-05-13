@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ thống AI - Dự đoán Điểm Cuối Kỳ</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <!-- SweetAlert2 cho màn hình thông báo đẹp -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <!-- MathJax for LaTeX -->
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    
+    <style>
+        body { 
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            font-family: 'Inter', sans-serif;
+            color: #2c3e50;
+            min-height: 100vh;
+        }
+        .sidebar { 
+            background-color: #ffffff; 
+            padding: 30px; 
+            border-radius: 0 20px 20px 0;
+            box-shadow: 4px 0 24px rgba(0,0,0,0.06);
+            min-height: 100vh; 
+            transition: all 0.3s ease;
+        }
+        .content { padding: 30px; }
+        .card { 
+            border-radius: 16px; 
+            border: none; 
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05); 
+            margin-bottom: 25px;
+            background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            animation: fadeIn 0.6s ease-out;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .nav-tabs { border-bottom: none; margin-bottom: 20px; gap: 10px; }
+        .nav-tabs .nav-link { 
+            color: #7f8c8d; 
+            border: none;
+            background: #f8f9fa;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 1.05em;
+            padding: 12px 24px;
+            transition: all 0.3s ease;
+        }
+        .nav-tabs .nav-link:hover { color: #34495e; background: #e9ecef; transform: translateY(-2px); }
+        .nav-tabs .nav-link.active { 
+            color: #fff; 
+            background: #3498db; 
+            box-shadow: 0 4px 15px rgba(52, 152, 219, 0.3);
+        }
+        .log-box { 
+            background-color: #1e1e1e; 
+            color: #00ff88; 
+            height: 200px; 
+            overflow-y: scroll; 
+            padding: 15px; 
+            font-family: monospace; 
+            border-radius: 10px;
+        }
+        .latex-box { 
+            background-color: #f4f6f9; 
+            padding: 25px; 
+            border-radius: 15px; 
+            font-size: 1.15em; 
+            min-height: 100%;
+            overflow-x: auto; /* Ngăn chặn tràn lề đối với các công thức dài */
+            border: 1px solid #e9ecef;
+        }
+        .graph-frame {
+            border: 2px dashed #bdc3c7;
+            border-radius: 15px;
+            padding: 10px;
+            background: #fafafa;
+        }
+        .highlight-prediction {
+            background: linear-gradient(135deg, #00b09b, #96c93d); color: white;
+            color: white;
+            border-radius: 15px;
+            box-shadow: 0 8px 25px rgba(0, 176, 155, 0.3);
+            animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.9); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        
+        .sidebar h3 { color: #2c3e50 !important; }
+        .btn-primary { background-color: #3498db; border-color: #3498db; }
+        .btn-primary:hover { background-color: #2980b9; border-color: #2980b9; }
+    </style>
+</head>
+<body>
+
+<div class="container-fluid p-0">
+    <div class="row g-0">
+        <!-- SIDEBAR -->
+        <div class="col-md-3 sidebar">
+            <h3 class="text-primary mb-4 fw-bold"><i class="fas fa-brain"></i> Machine Learning</h3>
+            
+            <form id="trainForm" enctype="multipart/form-data">
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-secondary text-uppercase"><i class="fas fa-database me-2"></i>Nguồn Dữ liệu</label>
+                    <select class="form-select border-primary mb-3" id="dataSource" name="data_source" onchange="toggleUpload(this)">
+                        <option value="default">Mặc định (TRAIN2.xlsx)</option>
+                        <option value="upload">Tải lên Dataset mới</option>
+                    </select>
+                    <input class="form-control d-none border-primary" type="file" id="fileUpload" name="file" accept=".xlsx, .xls">
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-secondary text-uppercase"><i class="fas fa-sliders-h me-2"></i>Siêu Tham Số</label>
+                    <div class="input-group mb-3 shadow-sm">
+                        <span class="input-group-text bg-primary text-white border-primary fw-bold">Learning Rate</span>
+                        <input type="number" class="form-control border-primary" name="lr" value="0.001" step="0.001">
+                    </div>
+                    <div class="input-group shadow-sm">
+                        <span class="input-group-text bg-primary text-white border-primary fw-bold">Số Epochs</span>
+                        <input type="number" class="form-control border-primary" name="epochs" value="100">
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 p-3 fw-bold fs-5 shadow" id="btnTrain">
+                    <i class="fas fa-rocket me-2"></i> Bắt đầu Huấn luyện
+                </button>
+            </form>
+
+            <div id="trainStatus" class="alert alert-info d-none mt-4 border-0 shadow-sm"></div>
+        </div>
+
+        <!-- MAIN CONTENT -->
+        <div class="col-md-9 content">
+            <!-- TABS NAVIGATION -->
+            <ul class="nav nav-tabs mb-4" id="myTab" role="tablist">
+                 <!-- ĐƯA TAB DỰ ĐOÁN LÊN ĐẦU VÀ ACTIVE THEO YÊU CẦU -->
+                 <li class="nav-item" role="presentation">
+                    <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#predictTab" type="button"><i class="fas fa-crystal-ball me-2"></i>Dự đoán Đầu ra</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#vizTab" type="button"><i class="fas fa-chart-line me-2"></i>Khám phá Trực quan</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#graphTab" type="button"><i class="fas fa-project-diagram me-2"></i>Mô phỏng Đồ thị Tính toán</button>
+                </li>
+            </ul>
+
+            <!-- TAB PANES -->
+            <div class="tab-content" id="myTabContent">
+                
+                <!-- TAB 1 (Now First): INFERENCE -->
+                <div class="tab-pane fade show active" id="predictTab">
+                    <div class="card p-5 text-center">
+                        <h2 class="mb-3 fw-bold text-primary">Ứng dụng Dự đoán Kết quả Học tập</h2>
+                        <p class="text-muted mb-5">Hệ thống phân tích thông minh áp dụng thuật toán Máy học để suy luận và đưa ra dự báo điểm số chính xác dựa trên dữ liệu.</p>
+                        
+                        <div class="row justify-content-center">
+                            <div class="col-md-6">
+                                <div class="input-group input-group-lg shadow mb-4">
+                                    <span class="input-group-text bg-white border-primary text-primary"><i class="fas fa-pen"></i></span>
+                                    <input type="number" id="predX" class="form-control border-primary text-center fw-bold" placeholder="Nhập điểm giữa kỳ (VD: 8.5)">
+                                </div>
+                                <button class="btn btn-warning btn-lg w-100 fw-bold shadow text-dark" onclick="runPrediction()">
+                                    <i class="fas fa-magic me-2"></i> Dự Đoán Cuối Kỳ Ngay
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="row justify-content-center mt-5">
+                            <div class="col-md-8">
+                                <div id="predResult" class="d-none highlight-prediction p-4"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 2: VISUALIZATION -->
+                <div class="tab-pane fade" id="vizTab">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="card p-4 text-center">
+                                <h4 class="fw-bold mb-3">Biểu đồ Hồi quy</h4>
+                                <img id="plotReg" src="" class="img-fluid d-none rounded" style="box-shadow: 0 4px 8px rgba(0,0,0,0.1);" alt="Regression Plot">
+                                <div id="placeholderReg" class="py-5 text-muted"><i class="fas fa-image fa-3x mb-3"></i><br>Chờ huấn luyện...</div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="card p-4 text-center">
+                                <h4 class="fw-bold mb-3">Sự Suy Giảm Hàm Loss</h4>
+                                <img id="plotLoss" src="" class="img-fluid d-none rounded" style="box-shadow: 0 4px 8px rgba(0,0,0,0.1);" alt="Loss Plot">
+                                <div id="placeholderLoss" class="py-5 text-muted"><i class="fas fa-image fa-3x mb-3"></i><br>Chờ huấn luyện...</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="accordion mt-2 shadow-sm rounded" id="logAccordion">
+                        <div class="accordion-item border-0">
+                            <h2 class="accordion-header">
+                                <button class="accordion-button collapsed fw-bold text-primary" type="button" data-bs-toggle="collapse" data-bs-target="#collapseLog">
+                                    <i class="fas fa-laptop-code me-2"></i> Xem Nhật ký Máy học chi tiết (Logs)
+                                </button>
+                            </h2>
+                            <div id="collapseLog" class="accordion-collapse collapse" data-bs-parent="#logAccordion">
+                                <div class="accordion-body log-box" id="logBox">
+                                    <i>Bấm Huấn luyện mô hình để xem Weights và Bias tối ưu dần...</i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 3: COMPUTATION GRAPH TRACE -->
+                <div class="tab-pane fade" id="graphTab">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <div class="card p-4 h-100">
+                                <h4 class="fw-bold text-primary mb-3">Thiết lập Trace</h4>
+                                <p class="text-muted small">Cung cấp dữ liệu để mô phỏng dòng chảy Toán học ngầm trong Graphic.</p>
+                                <div class="input-group mb-3 shadow-sm">
+                                    <span class="input-group-text bg-white">Input X:</span>
+                                    <input type="number" id="traceX" class="form-control fw-bold text-center" value="7.0" step="0.5">
+                                </div>
+                                <div class="input-group mb-4 shadow-sm">
+                                    <span class="input-group-text bg-white">True Y:</span>
+                                    <input type="number" id="traceY" class="form-control fw-bold text-center" value="7.5" step="0.5">
+                                </div>
+                                <button class="btn btn-danger w-100 fw-bold shadow py-3" onclick="runTrace()">
+                                    <i class="fas fa-route me-2"></i> Bắt đầu Trace & Animation
+                                </button>
+                                
+                                <hr class="my-4">
+                                <div class="latex-box" id="mathOutput">
+                                    <h5 class="text-center text-muted mt-3"><i class="fas fa-square-root-alt fa-2x mb-3"></i><br>Bảng công thức<br>sẽ xuất hiện ở đây</h5>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-8">
+                            <div class="card p-3 h-100">
+                                <h4 class="fw-bold text-center mb-3">Đồ thị Tính toán Truyền Xuôi <span class="text-danger">(NetworkX)</span></h4>
+                                <div class="text-center graph-frame">
+                                    <!-- ẢNH ĐỒ THỊ CHÍNH -->
+                                    <img id="graphAnim" src="" class="img-fluid d-none" alt="Computation Graph">
+                                    <div id="graphPlaceholder" class="py-5 text-muted"><i class="fas fa-network-wired fa-4x mb-3"></i><br>Sơ đồ sẽ hiển thị với Highlight luồng di chuyển!</div>
+                                </div>
+                                <p class="text-center text-muted small mt-3 "><i class="fas fa-info-circle"></i> Đồ thị sẽ hiển thị hoạt ảnh các Node di chuyển từ X qua Thuật toán để tính Loss.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- APPLICATION LOGIC AJAX -->
+<script>
+    let graphInterval;
+
+    function toggleUpload(select) {
+        if(select.value === 'upload') document.getElementById('fileUpload').classList.remove('d-none');
+        else document.getElementById('fileUpload').classList.add('d-none');
+    }
+
+    document.getElementById('trainForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('btnTrain');
+        const status = document.getElementById('trainStatus');
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> Máy đang học...';
+        btn.disabled = true;
+
+        let formData = new FormData(e.target);
+        
+        try {
+            let res = await fetch('/train', { method: 'POST', body: formData });
+            let data = await res.json();
+            
+            if(data.success) {
+                status.classList.remove('d-none', 'alert-danger');
+                status.classList.add('alert-success');
+                status.innerHTML = `<i class="fas fa-check-circle me-2"></i><strong>Huấn luyện xong!</strong> <br> w: <strong>${data.w.toFixed(4)}</strong>, b: <strong>${data.b.toFixed(4)}</strong>`;
+                
+                // Hiển thị Toast (SweetAlert2) báo thành công
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: 'Mô hình đã học thành công!',
+                    showConfirmButton: false,
+                    timer: 3000,
+                    timerProgressBar: true
+                });
+
+                // Show plots
+                document.getElementById('plotReg').src = 'data:image/png;base64,' + data.plot_reg;
+                document.getElementById('plotLoss').src = 'data:image/png;base64,' + data.plot_loss;
+                document.getElementById('plotReg').classList.remove('d-none');
+                document.getElementById('plotLoss').classList.remove('d-none');
+                document.getElementById('placeholderReg').classList.add('d-none');
+                document.getElementById('placeholderLoss').classList.add('d-none');
+                
+                // Logs
+                document.getElementById('logBox').innerHTML = data.logs.join('<br>');
+            } else {
+                status.classList.remove('d-none', 'alert-success');
+                status.classList.add('alert-danger');
+                status.innerHTML = `<i class="fas fa-exclamation-triangle me-2"></i>Lỗi: ` + data.error;
+                
+                // Thông báo báo lỗi
+                Swal.fire({ icon: 'error', title: 'Thất bại', text: data.error });
+            }
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Máy chủ không phản hồi', text: err.toString() });
+        }
+        
+        btn.innerHTML = '<i class="fas fa-rocket me-2"></i> Bắt đầu Huấn luyện lại';
+        btn.disabled = false;
+    };
+
+    async function runPrediction() {
+        let x = document.getElementById('predX').value;
+        if(!x) {
+            return Swal.fire({ icon: 'warning', title: 'Chưa nhập dữ liệu', text: 'Vui lòng nhập điểm giữa kỳ để hệ thống có thể dự đoán kết quả!'});
+        }
+        if(x < 0 || x > 10) {
+            return Swal.fire({ icon: 'error', title: 'Dữ liệu không hợp lệ', text: 'Vui lòng nhập điểm trong khoảng từ 0 đến 10!'});
+        }
+        
+        let res = await fetch('/predict', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({x: parseFloat(x)})
+        });
+        let data = await res.json();
+        
+        let box = document.getElementById('predResult');
+        box.classList.remove('d-none');
+        if(data.success) {
+            box.innerHTML = `<h2 class="mb-3 text-white"><i class="fas fa-check-circle"></i> Điểm Cuối Kỳ: <strong>${data.y_pred.toFixed(2)}</strong></h2>
+                             <p class="mb-0 text-white" style="font-size: 1.1em; opacity: 0.9;">Hàm Toán Học Giải Mã: <i>${data.formula}</i></p>`;
+            
+            Swal.fire({
+                toast: true, position: 'top-end', icon: 'success', title: 'Đã phân tích xong!', showConfirmButton: false, timer: 2000
+            });
+        } else {
+            box.innerHTML = `<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle"></i> ${data.error}</span>`;
+            box.classList.remove('highlight-prediction');
+            box.classList.add('bg-warning');
+            Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
+        }
+    }
+
+    async function runTrace() {
+        let x = document.getElementById('traceX').value;
+        let y = document.getElementById('traceY').value;
+        
+        if(!x || !y) {
+            return Swal.fire({ icon: 'warning', title: 'Thiếu dữ liệu', text: 'Vui lòng nhập đủ Input X và True Y!'});
+        }
+
+        document.getElementById('graphPlaceholder').innerHTML = '<i class="fas fa-spinner fa-spin fa-4x mb-3 text-primary"></i><br>Đang sinh Frame đồ hoạ...';
+        
+        let res = await fetch('/trace', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({x: parseFloat(x), y: parseFloat(y)})
+        });
+        let data = await res.json();
+        
+        if(!data.success) {
+            document.getElementById('graphPlaceholder').innerHTML = '<i class="fas fa-exclamation-triangle fa-4x mb-3 text-danger"></i><br>' + data.error;
+            return Swal.fire({ icon: 'error', title: 'Lỗi sinh đồ thị', text: data.error });
+        }
+
+        // Logic Hoạt Ảnh Hình Ảnh: Cập nhật src liên tục
+        let frames = data.frames;
+        let imgElem = document.getElementById('graphAnim');
+        document.getElementById('graphPlaceholder').classList.add('d-none');
+        imgElem.classList.remove('d-none');
+        
+        let currentFrame = 0;
+        imgElem.src = 'data:image/png;base64,' + frames[0];
+        
+        if(graphInterval) clearInterval(graphInterval);
+        graphInterval = setInterval(() => {
+            currentFrame = (currentFrame + 1) % frames.length;
+            imgElem.src = 'data:image/png;base64,' + frames[currentFrame];
+        }, 1000); // 1.0s mỗi bước để hoạt ảnh nhanh hơn
+
+
+        const t = data.trace;
+        const mathHtml = `
+            <h6 class="text-primary mb-2 fw-bold">1️⃣ Forward Pass</h6>
+            <p class="mb-1 text-dark" style="font-size: 0.9em;">$$ z_1 = X \\times w = ${t.x} \\times ${t.w.toFixed(3)} = ${t.z1.toFixed(3)} $$</p>
+            <p class="mb-1 text-dark" style="font-size: 0.9em;">$$ y_{pred} = z_1 + b = ${t.z1.toFixed(3)} + ${t.b.toFixed(3)} = ${t.y_pred.toFixed(3)} $$</p>
+            <p class="mb-1 text-dark" style="font-size: 0.9em;">$$ Loss = (y_{pred} - y_{true})^2 = ${t.loss.toFixed(3)} $$</p>
+            
+            <hr>
+            <h6 class="text-danger mt-3 mb-2 fw-bold">2️⃣ Backward Pass</h6>
+            <p class="mb-1 text-dark" style="font-size: 0.9em;">$$ \\frac{\\partial L}{\\partial y_{pred}} = 2(y_{pred} - y) = ${t.dL_dy.toFixed(3)} $$</p>
+            <p class="mb-1 text-dark" style="font-size: 0.9em;">$$ \\frac{\\partial L}{\\partial w} = X \\times \\frac{\\partial L}{\\partial y_{pred}} = ${t.dl_dw.toFixed(3)} $$</p>
+            <p class="mb-1 text-dark" style="font-size: 0.9em;">$$ \\frac{\\partial L}{\\partial b} = \\frac{\\partial L}{\\partial y_{pred}} = ${t.dl_db.toFixed(3)} $$</p>
+        `;
+        
+        document.getElementById('mathOutput').innerHTML = mathHtml;
+        MathJax.typesetPromise();
+    }
+</script>
+
+</body>
+</html>
